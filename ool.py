@@ -3,7 +3,6 @@ from openai import OpenAI
 from PIL import Image, ImageDraw, ImageFont
 import json
 import io
-import requests
 
 # 1. 스트림릿 페이지 설정 (감성적인 다크 모드 스타일)
 st.set_page_config(page_title="CineMood OST", page_icon="🎬", layout="centered")
@@ -22,7 +21,6 @@ st.subheader("오늘 당신의 하루를 영화로 만든다면?")
 st.write("오늘 있었던 일이나 감정을 한 두 줄로 적어보세요. AI가 당신의 하루를 위로할 영화 OST를 선물합니다.")
 
 # 2. API 키 입력 (Streamlit Secrets를 사용하거나 화면에서 입력받기)
-# 보안을 위해 실제 배포시에는 st.secrets["OPENAI_API_KEY"]를 사용하는 것이 좋습니다.
 openai_key = st.sidebar.text_input("OpenAI API Key를 입력하세요", type="password")
 
 if not openai_key:
@@ -59,9 +57,9 @@ else:
                     """
 
                     response = client.chat.completions.create(
-                        model="gpt-4o-mini", # 가성비와 속도가 좋은 모델 선택
+                        model="gpt-4o-mini", 
                         messages=[{"role": "user", "content": prompt}],
-                        response_format={"type": "json_object"} # JSON 출력 강제
+                        response_format={"type": "json_object"} 
                     )
                     
                     # 결과 파싱
@@ -71,9 +69,9 @@ else:
                     virtual_movie = result.get("movie_title")
                     ost_list = result.get("ost_list", [])
 
-                    # 5. 결과 화면 출력
-                    st.success("Analysis Complete!")
-                    st.markdown(### 📊 오늘의 감정 선: *{emotion_summary}*")
+                    # 5. 결과 화면 출력 (★에러 유발했던 부분 완벽 수정★)
+                    st.success("분석이 완료되었습니다!")
+                    st.markdown(f"### 📊 오늘의 감정 선: *{emotion_summary}*")
                     st.markdown(f"### 🎬 당신의 오늘을 영화로 만든다면:\n## **<{virtual_movie}>**")
                     
                     st.write("---")
@@ -88,14 +86,46 @@ else:
                     # 6. 바이럴용 영화 포스터 스타일 이미지 생성 (Pillow)
                     st.subheader("📸 SNS 공유용 무비 카드")
                     
-                    # 이미지 생성 (가로 800 * 세로 1000 - 인스타 피드/스토리용)
+                    # 이미지 생성 (가로 800 * 세로 1000)
                     img = Image.new('RGB', (800, 1000), color='#1a1a1a')
                     draw = ImageDraw.Draw(img)
                     
-                    # 포스터 스타일 라인 및 배경 꾸미기
+                    # 테두리 선 그리기
                     draw.rectangle([40, 40, 760, 960], outline='#E50914', width=3)
                     
-                    # 텍스트 배치 (한글 깨짐 방지를 위해 기본 폰트 대신 시스템 폰트나 나눔폰트 사용 권장)
-                    # 여기서는 에러 방지를 위해 기본 폰트를 쓰지만, 예쁜 포스터를 위해선 나눔바른고딕 등의 .ttf 파일 경로를 넣는 것이 좋습니다.
-                    try:
-                        # 맥
+                    # 시스템 기본 폰트 로드 (서버 환경 고려)
+                    font_title = ImageFont.load_default()
+                    font_text = ImageFont.load_default()
+                    
+                    # 무비 카드 내 텍스트 그리기 (영문 중심 가독성 확보)
+                    draw.text((400, 150), "TODAY'S MOVIE", fill="#E50914", anchor="mm")
+                    draw.text((400, 250), f"<{virtual_movie}>", fill="#FFFFFF", anchor="mm")
+                    draw.text((400, 350), f"Emotion: {emotion_summary}", fill="#aaaaaa", anchor="mm")
+                    
+                    draw.text((400, 480), "--- SOUNDTRACKS ---", fill="#E50914", anchor="mm")
+                    
+                    y_offset = 560
+                    for ost in ost_list:
+                        draw.text((400, y_offset), f"{ost['title']} ({ost['movie']})", fill="#FFFFFF", anchor="mm")
+                        y_offset += 80
+                        
+                    draw.text((400, 880), "CineMood OST | Record of my day", fill="#555555", anchor="mm")
+                    
+                    # 스트림릿에 이미지 표시
+                    st.image(img, caption="인스타그램에 공유해보세요!", use_container_width=True)
+                    
+                    # 다운로드 버튼 기능
+                    img_byte_arr = io.BytesIO()
+                    img.save(img_byte_arr, format='PNG')
+                    img_byte_arr = img_byte_arr.getvalue()
+                    
+                    st.download_button(
+                        label="🎬 무비 카드 다운로드 받기",
+                        data=img_byte_arr,
+                        file_name="cinemood_poster.png",
+                        mime="image/png"
+                    )
+
+                except Exception as e:
+                    st.error(f"오류가 발생했습니다: {e}")
+                    st.info("API 키가 올바른지, 혹은 결제 연동이 잘 되어 있는지 확인해 주세요.")
